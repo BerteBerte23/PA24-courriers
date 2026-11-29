@@ -90,7 +90,7 @@ function head(d){
 }
 function paras(txt){return txt.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).map(s=>s.startsWith('**')?{b:1,t:s.slice(2).trim()}:{b:0,t:s})}
 
-const CFG={url:'COLLER_ICI_URL_DU_SCRIPT'};
+const CFG={url:'https://script.google.com/macros/s/AKfycbz5TDXJamN94S42zdRsTwhMz-MRENoPi_Kier0Fq_KaEHpd5Ma-ff4ChB_35OEs7JMnqA/exec'};
 const SG=[['Quentin BERTHELET','Responsable du Pôle Arbitrage 24'],['Aubin SOLER','Président de la CDA24']];
 const STEPS=['','À informer','Vote en cours','Courrier à rédiger','En validation','Terminé'];
 const DECS=[['rappel','Rappel aux devoirs de la fonction'],['sanction','Soustraction de désignation (art. 39)'],['peda','Action pédagogique'],['exclusion','Exclusion du Pôle Promotionnel'],['nonpres','Non-présentation au titre régional'],['libre','Autre (je rédige moi-même)']];
