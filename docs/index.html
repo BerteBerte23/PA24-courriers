@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pôle Arbitrage 24 – Dossiers</title>
+<style>
+
+:root{--bg:#f5f7fb;--card:#fff;--tx:#14213d;--mut:#5b6785;--ac:#1f4fb4;--acx:#fff;--bd:#d5dbe8;--ok:#1a7f4b;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1524;--card:#192137;--tx:#e8ecf7;--mut:#9aa6c4;--ac:#6b9bff;--acx:#0f1524;--bd:#2c3855;--ok:#52c98a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1524;--card:#192137;--tx:#e8ecf7;--mut:#9aa6c4;--ac:#6b9bff;--acx:#0f1524;--bd:#2c3855;--ok:#52c98a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:720px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:6px 0 2px}h2{font-size:15px;margin:0 0 10px;color:var(--ac)}
+.sub{color:var(--mut);font-size:14px;margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px}
+textarea{min-height:90px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;font-size:14px}.chk input{width:auto}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:13px 16px;background:var(--ac);color:var(--acx);width:100%;margin-top:10px}
+button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+.hid{display:none}
+.paper{background:#fff;color:#111;border:1px solid var(--bd);border-radius:6px;padding:22px 20px;font:14px/1.5 Georgia,serif;overflow-x:auto}
+.paper .r{margin-left:45%}.paper p{margin:0 0 10px;text-align:justify}
+.paper .t{font:700 12px system-ui;letter-spacing:.2em;color:#1b3a8a;margin-bottom:14px}
+.paper .f{font:11px system-ui;color:#1b3a8a;margin-top:14px;border-top:1px solid #ccd;padding-top:6px}
+.paper .sg{display:flex;gap:20px;margin-top:16px}.paper .sg div{flex:1}
+.msg{font-size:14px;margin-top:8px;color:var(--ok)}
+
+.hd{display:flex;justify-content:space-between;align-items:center}.hd h2{margin:0}
+.q{width:32px;height:32px;padding:0;margin:0;border-radius:50%;background:var(--bg);color:var(--ac);border:1px solid var(--ac)}
+.help{background:var(--bg);border-left:4px solid var(--ac);border-radius:6px;padding:10px 12px;margin:10px 0;font-size:14px}.help ol{margin:4px 0 0;padding-left:20px}.help p{margin:0}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px}.chip{width:auto;margin:0;padding:8px 12px;border-radius:99px;white-space:nowrap;font-weight:500;background:var(--card);color:var(--tx);border:1px solid var(--bd)}.chip.on{background:var(--ac);color:var(--acx)}
+.dos{cursor:pointer}.dos b{display:block}.bdg{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--bg);border:1px solid var(--bd);margin-top:4px}.late{color:#c0392b;border-color:#c0392b}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}.tabs button{margin:0;padding:10px 2px;font-size:13px;background:var(--card);color:var(--tx);border:1px solid var(--bd)}.tabs button.on{background:var(--ac);color:var(--acx)}
+.box{white-space:pre-wrap;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px;font-size:14px}
+.toast{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));background:var(--ok);color:#fff;padding:12px;border-radius:10px;z-index:5;text-align:center}.toast.bad{background:#c0392b}
+a{color:var(--ac)}
+</style></head><body><main>
+<div id="toast" class="toast" style="display:none"></div>
+<section id="vLogin" class="hid card"><h2>Code d’accès</h2><input id="codeIn" type="password" autocomplete="current-password"><button onclick="login()">Entrer</button></section>
+<section id="vList">
+<div class="hd"><h1>Dossiers du Pôle Arbitrage</h1><button class="q" onclick="openSet()" title="Paramètres">⚙</button></div>
+<div class="card"><div class="hd"><b>Mode d’emploi</b><button class="q" onclick="this.parentNode.nextElementSibling.classList.toggle('hid')">?</button></div>
+<div class="help hid"><ol><li>« Nouveau dossier » pour chaque arbitre à suivre.</li><li>Touchez un dossier pour continuer sa démarche.</li><li>Les boutons en haut filtrent : « En cours » cache les dossiers terminés, « Tous » les montre.</li><li>Un badge rouge veut dire : le délai de réponse est dépassé.</li></ol></div></div>
+<button onclick="newD()">+ Nouveau dossier</button>
+<div class="chips" id="chips" style="margin-top:12px"></div><div id="cards"></div>
+</section>
+<section id="vForm" class="hid"></section>
+<section id="vDet" class="hid"></section>
+<section id="vSet" class="hid"></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const we=n=>n+' week-end'+(n>1?'s':'');
+const T={
+absence:{obj:'Absence sur rencontre',i:d=>`Le secrétariat du Pôle Arbitrage a fait remonter votre absence sur la rencontre ${d.match}${d.date?' du '+d.date:''}.\n\nA la suite de cette absence, nous n’avons pas reçu de justificatif dans le délai prévu par l’article 3.29 du Règlement Intérieur du Pôle Arbitrage, à savoir 48 (quarante-huit) heures. Pour rappel, voici l’article concerné :\n\n**3.29 – ABSENCE SUR UNE RENCONTRE\n\n**Tout arbitre ne se présentant pas à une rencontre pour laquelle il a été convoqué devra en justifier par écrit dans les 48 (quarante-huit) heures au secrétariat du District, et pourra, suivant le motif, faire l'objet de sanctions. Cette disposition s’applique également en cas d’indisponibilité en dehors des consignes administratives.`},
+indispo:{obj:'Indisponibilité tardive',i:d=>`Le secrétariat du Pôle Arbitrage a été informé de votre indisponibilité tardive vis-à-vis de la rencontre ${d.match}${d.date?' du '+d.date:''}, sur laquelle vous étiez désigné.\n\nPour rappel, l’article 3.14 du Règlement Intérieur du Pôle Arbitrage impose de positionner les indisponibilités 14 jours au minimum avant les rencontres et de fournir les justificatifs demandés. Cette situation a mis à mal le travail des bénévoles du Pôle Arbitrage.`},
+admin:{obj:'Manquement administratif',i:d=>`Nous avons été informés d’un manquement administratif lors de la rencontre ${d.match}${d.date?' du '+d.date:''}.\n\nNous tenons à vous rappeler la vigilance à apporter au contrôle d’identité et à la rédaction de la feuille de match informatisée avant et après match. Ce document revêt une importance capitale et votre responsabilité pourrait être engagée en cas de problèmes.`},
+promo:{obj:'Pôle Promotionnel 2025/2026',i:d=>`En début de saison, vous avez candidaté afin d’intégrer le Pôle Promotionnel, afin de travailler sur une possible candidature régionale en fin de saison 2025/2026. A la suite de la validation de votre demande, vous avez reçu les dates de stages ainsi que la circulaire relative au Pôle Promotionnel.\n\nVous n’avez pu assister au(x) stage(s) proposé(s), stipulé(s) comme obligatoire(s) dans la circulaire. Dans un principe d’équité vis-à-vis de vos collègues, nous ne pouvons excuser cette absence.`},
+club:{obj:'Demande de récusation d’arbitre',i:d=>`Le secrétariat du Pôle Arbitrage a réceptionné un courrier électronique émanant de votre club. Votre courrier a retenu toute notre attention.`}
+};
+function decision(d){
+ const f=+d.fe||0,s=+d.su||0;
+ switch(d.dec){
+ case 'rappel':return '**Le Bureau du Pôle Arbitrage décide de vous rappeler aux devoirs de votre fonction. En cas de nouveau manquement, vous pourriez faire l’objet d’une sanction en vertu du barème disciplinaire attaché au Règlement Intérieur du Pôle Arbitrage 2025/2026.';
+ case 'sanction':{const p=[];if(f)p.push(we(f)+' ferme');if(s)p.push(we(s)+' avec sursis');
+  return `**Par conséquent, en application de l’article 39 du Statut de l’Arbitrage, et conformément au barème disciplinaire du Pôle Arbitrage, nous vous informons que vous êtes soustrait de toute désignation pour une période de ${p.join(' et ')||'[durée]'} à compter du lendemain du jour de cette notification.`;}
+ case 'peda':return '**Dans un but de formation, le Bureau du Pôle Arbitrage a pris la décision de vous soumettre à une action pédagogique. Lors du prochain cours décentralisé, vous devrez vous rendre sur votre secteur géographique, présenter les faits, expliquer l’erreur commise et la leçon réglementaire que vous en aurez tirée. En cas d’absence sur ce cours, vous serez convoqué et pourriez être soumis à une sanction en vertu de l’article 39 du Statut de l’Arbitrage.';
+ case 'exclusion':return '**Par conséquent, le Bureau du Pôle Arbitrage a décidé de vous exclure du Pôle Promotionnel pour cette saison 2025/2026. Cette décision ne remet aucunement en cause vos compétences d’arbitre. Cela ne veut pas dire qu’une candidature future de votre part ne serait pas étudiée.';
+ case 'nonpres':return '**Par conséquent, le Bureau du Pôle Arbitrage a décidé de ne pas vous présenter au titre d’arbitre régional dans le cadre du Pôle Promotionnel pour cette saison 2025/2026. Cette décision ne remet aucunement en cause vos compétences d’arbitre. Cela ne veut pas dire qu’une candidature future de votre part ne serait pas étudiée.';
+ default:return '';}
+}
+function build(d){
+ const sal=d.civ==='Madame'?'Madame':d.civ==='Monsieur le Président'?'Monsieur le Président':'Monsieur';
+ const P=[sal+',',T[d.type].i({match:d.match||'[rencontre]',date:d.date}),d.faits.charAt(0).toUpperCase()+d.faits.slice(1),decision(d)];
+ if(d.appel)P.push(`Cette décision est susceptible d’appel devant la Commission Départementale d’Appel dans un délai de 7 jours (à compter du lendemain du jour de la notification de la décision contestée) par lettre recommandée, télécopie ou courrier électronique, le droit d’examen étant de ${d.fee} euros (${d.fee}€).`);
+ P.push(`Dans l’attente, nous vous prions de croire, ${sal}, à nos salutations sportives les plus sincères.`);
+ return P.filter(Boolean).join('\n\n');
+}
+function head(d){
+ const dest=[(d.civ==='Monsieur le Président'?d.nom:d.civ+' '+d.nom),(d.civ==='Monsieur le Président'?'Monsieur le Président':d.fonc)].filter(Boolean);
+ const t=new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+ const ref=['Nos réfs : '+(d.ref||'PA24-2025/2026-(auto)'),'Objet : '+T[d.type].obj];
+ if(d.copie)ref.push('Copie au club '+(/^(de |du |des |l’|d’)/i.test(d.copie)?d.copie:'de '+d.copie));
+ return{date:'Marsac sur l’Isle, le '+t,dest,ref};
+}
+function paras(txt){return txt.split(/\n\s*\n/).map(s=>s.trim()).filter(Boolean).map(s=>s.startsWith('**')?{b:1,t:s.slice(2).trim()}:{b:0,t:s})}
+
+const CFG={url:'COLLER_ICI_URL_DU_SCRIPT'};
+const SG=[['Quentin BERTHELET','Responsable du Pôle Arbitrage 24'],['Aubin SOLER','Président de la CDA24']];
+const STEPS=['','À informer','Vote en cours','Courrier à rédiger','En validation','Terminé'];
+const DECS=[['rappel','Rappel aux devoirs de la fonction'],['sanction','Soustraction de désignation (art. 39)'],['peda','Action pédagogique'],['exclusion','Exclusion du Pôle Promotionnel'],['nonpres','Non-présentation au titre régional'],['libre','Autre (je rédige moi-même)']];
+const TYPES=[['absence','Absence sur rencontre'],['indispo','Indisponibilité tardive'],['admin','Manquement administratif'],['promo','Pôle Promotionnel'],['club','Réponse à un club']];
+let D=[],cur=null,tab=1,filt='actifs';
+const iso=()=>new Date().toISOString().slice(0,10);
+const fr=s=>new Date(s+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
+const add=(s,n)=>{const x=new Date(s+'T12:00:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
+const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const lab=d=>d.step===1?(d.dateInfo?'En attente de la réponse':'À informer'):STEPS[d.step];
+const opts=(a,v)=>a.map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('');
+const hd=(t,h)=>`<div class="hd"><h2>${t}</h2><button class="q" onclick="this.parentNode.nextElementSibling.classList.toggle('hid')">?</button></div><div class="help hid">${h}</div>`;
+const show=v=>['vLogin','vList','vForm','vDet','vSet'].forEach(x=>$(x).classList.toggle('hid',x!==v));
+const decLabel=d=>{const l=(DECS.find(x=>x[0]===d.dec)||[])[1]||'';return d.dec==='sanction'?l+' : '+[+d.fe?we(+d.fe)+' ferme':'',+d.su?we(+d.su)+' avec sursis':''].filter(Boolean).join(' + '):l};
+function msg(t,bad){const m=$('toast');m.textContent=t;m.className='toast'+(bad?' bad':'');m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',4500)}
+const code=()=>{try{return localStorage.getItem('pa24_code')||''}catch(x){return ''}};
+async function api(action,p){const r=await fetch(CFG.url,{method:'POST',body:JSON.stringify(Object.assign({action,code:code()},p||{}))});const j=await r.json();if(!j.ok)throw new Error(j.error);return j}
+function up(it){const i=D.findIndex(x=>x.id===it.id);if(i<0)D.push(it);else D[i]=it}
+async function save(d){d.maj=Date.now();up(d);await api('save',{item:d})}
+function login(){try{localStorage.setItem('pa24_code',$('codeIn').value.trim())}catch(x){}load()}
+async function load(){try{D=(await api('list')).items}catch(x){msg(x.message==='Code incorrect'?'Code incorrect':'Chargement impossible : '+x.message,1);if(x.message==='Code incorrect'){show('vLogin');return}}showList()}
+function showList(){show('vList');
+ const F=[['actifs','En cours'],['1','À informer'],['2','Vote'],['3','À rédiger'],['4','En validation'],['5','Terminés'],['all','Tous']];
+ $('chips').innerHTML=F.map(([k,l])=>`<button class="chip${k===filt?' on':''}" onclick="filt='${k}';showList()">${l}</button>`).join('');
+ const L=D.filter(d=>filt==='all'||(filt==='actifs'?d.step<5:String(d.step)===filt)).sort((a,b)=>b.maj-a.maj);
+ $('cards').innerHTML=L.length?L.map(d=>{const late=d.step===1&&d.limite&&d.limite<iso();
+  return `<div class="card dos" onclick="openD('${d.id}')"><b>${e(d.nom)}</b>${e(T[d.type].obj)}<br><span class="bdg${late?' late':''}">${lab(d)}${d.step===1&&d.limite?' · avant le '+fr(d.limite):''}</span></div>`}).join(''):'<p class="sub">Aucun dossier dans cette liste.</p>'}
+function newD(){cur={type:'absence',civ:'Monsieur',fonc:'Arbitre',nom:'',email:'',copie:'',match:'',date:'',faits:'',dec:'rappel',fe:1,su:0,fee:100,appel:true,step:1,s1n:SG[0][0],s1f:SG[0][1],s2n:SG[1][0],s2f:SG[1][1],body:''};form()}
+function editD(){form()}
+function form(){show('vForm');const d=cur;
+ $('vForm').innerHTML=`<div class="card">${hd(d.id?'Modifier le dossier':'Nouveau dossier','<ol><li>Choisissez le type de courrier.</li><li>Écrivez le nom de l’arbitre.</li><li>Dans « Faits reprochés », décrivez simplement ce qui s’est passé.</li><li>Appuyez sur Enregistrer.</li></ol>')}
+<label>Chercher dans la base des arbitres</label><div class="row"><input id="q_arb" placeholder="Nom"><button onclick="searchArb()" style="margin:0">Chercher</button></div><div id="r_arb"></div>
+<label>Type</label><select id="f_type">${opts(TYPES,d.type)}</select>
+<div class="row"><div><label>Civilité</label><select id="f_civ">${opts(['Monsieur','Madame','Monsieur le Président'].map(x=>[x,x]),d.civ)}</select></div><div><label>Fonction</label><input id="f_fonc" value="${e(d.fonc)}"></div></div>
+<label>Prénom NOM</label><input id="f_nom" value="${e(d.nom)}">
+<label>E-mail de l’arbitre</label><input id="f_email" type="email" value="${e(d.email)}">
+<label>Club en copie</label><input id="f_copie" value="${e(d.copie)}">
+<label>Rencontre</label><input id="f_match" value="${e(d.match)}" placeholder="de Départemental 3 opposant l’US X et le FC Y">
+<label>Date</label><input id="f_date" value="${e(d.date)}" placeholder="dimanche 7 septembre 2025">
+<label>Faits reprochés (la phrase commence par « A cette occasion, »)</label><textarea id="f_faits" placeholder="il semblerait que le licencié X se soit montré critique à l’encontre des arbitres, notamment à la 55e minute…">${e(d.faits)}</textarea>
+<button onclick="saveForm()">Enregistrer</button><button class="sec" onclick="${d.id?'det()':'showList()'}">Annuler</button></div>`}
+async function saveForm(){const d=cur;['type','civ','fonc','nom','email','copie','match','date','faits'].forEach(k=>d[k]=$('f_'+k).value.trim());
+ if(!d.nom){$('f_nom').focus();return}
+ d.id=d.id||Date.now().toString(36);try{await save(d)}catch(x){msg(x.message,1)}openD(d.id)}
+function openD(id){cur=D.find(x=>x.id===id);tab=Math.min(cur.step,4);det()}
+const dlFmt=s=>new Date(s+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}).toUpperCase();
+function infoMail(d,lim){const n=d.nom||'[nom]';
+ return `Objet : INFORMATION PREALABLE A PRISE DE DECISION - ARTICLE 39 DU STATUT DE L'ARBITRAGE\nDestinataires : Les officiels et clubs concernés + ${n}.\nCopie : Secrétariat du District et membres du bureau du PA24\n\nBonjour à toutes et tous,\n\nUne remontée d’informations fait état d’une problématique supposée survenue sur la rencontre ${d.match||'[rencontre]'}${d.date?' du '+d.date:''}.\n\nA cette occasion, ${d.faits||'[faits reprochés]'}\n\nPar conséquent, nous attendons conformément au Règlement Intérieur du Pôle Arbitrage tout élément susceptible de juger cette affaire. Des rapports peuvent émaner des officiels, des éducateurs sur le banc de touche ou encore du commissaire au terrain. Il est bien entendu attendu un rapport de la part de ${n} dans le cadre de la procédure dite du contradictoire.\n\nCes informations devront nous parvenir avant ce ${dlFmt(lim)} à 12h00. Passé ce délai, le Bureau du Pôle Arbitrage 24 étudiera cette situation.\n\nNous tenons à rappeler que ${n} s’expose à une sanction en vertu du barème disciplinaire annexé au Règlement Intérieur et conformément à l’article 39 du Statut de l’Arbitrage.\n\nBonne réception et bonne journée\nSportivement\n${d.s1n}, ${d.s1f}`}
+function mark(){const d=cur;if(!d.dateInfo){d.dateInfo=iso();d.limite=add(d.dateInfo,4)}}
+async function copyMail(){const d=cur;mark();
+ const tx=infoMail(d,d.limite);
+ try{await navigator.clipboard.writeText(tx)}catch(x){const a=document.createElement('textarea');a.value=tx;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
+ msg('Mail copié. Collez-le dans votre messagerie.');try{await save(d)}catch(x){msg(x.message,1)}det()}
+async function goStep(n){cur.step=Math.max(cur.step,n);tab=n;try{await save(cur)}catch(x){msg(x.message,1)}det()}
+function decUI(){$('x_wk').classList.toggle('hid',$('x_dec').value!=='sanction')}
+function toRedac(){const d=cur;d.dec=$('x_dec').value;d.fe=$('x_fe').value;d.su=$('x_su').value;d.appel=d.dec==='sanction'||d.dec==='rappel';d.body='';goStep(3)}
+function payload(){const d=cur,h=head(d);return{obj:T[d.type].obj,date:h.date,dest:h.dest,copie:h.ref[2]||'',body:d.body,sigs:[[d.s1n,d.s1f],[d.s2n,d.s2f]],resume:decLabel(d)}}
+async function sendValid(){cur.body=$('body').value;msg('Envoi en cours…');
+ try{const r=await api('valid',{item:cur,pay:payload()});cur=r.item;up(cur);tab=4;msg(r.mode==='envoi'?'Envoyé au bureau pour validation.':'Brouillon créé dans Gmail : ouvrez-le et cliquez sur Envoyer.');det()}catch(x){msg(x.message,1)}}
+async function sendSec(){if(!confirm('Préparer l’envoi du courrier à la secrétaire du District ?'))return;msg('Envoi en cours…');
+ try{const r=await api('secretaire',{id:cur.id});cur=r.item;up(cur);msg(r.mode==='envoi'?'Envoyé à la secrétaire.':'Brouillon créé dans Gmail : ouvrez-le et cliquez sur Envoyer.');det()}catch(x){msg(x.message,1)}}
+function det(){show('vDet');const d=cur,t=tab,TB=['Informer','Voter','Rédiger','Valider'];
+ let h=`<button class="sec" onclick="showList()" style="margin:0 0 10px">← Tous les dossiers</button><div class="card"><b>${e(d.nom)}</b> · ${e(T[d.type].obj)}<br><span class="bdg">${lab(d)}</span> · <a href="#" onclick="editD();return false">Modifier</a></div><div class="tabs">${TB.map((x,i)=>`<button class="${i+1===t?'on':''}" onclick="tab=${i+1};det()">${i+1}. ${x}</button>`).join('')}</div><div class="card">`;
+ if(t===1){h+=hd('1. Informer l’arbitre','<ol><li>Appuyez sur « Créer le brouillon dans Gmail » : le mail est prêt, il reste à cliquer sur Envoyer. (Ou « Copier le mail » pour le coller vous-même.)</li><li>L’arbitre a 4 jours pour répondre.</li><li>Quand il a répondu, appuyez sur « Réponse reçue ».</li></ol>')+
+  `<div class="box">${e(infoMail(d,d.limite||add(iso(),4)))}</div><button onclick="draftInfo()">Créer le brouillon dans Gmail</button><button class="sec" onclick="copyMail()">Copier le mail</button>${lnk(d.draftInfo,'Ouvrir le brouillon dans Gmail')}`+
+  (d.dateInfo?`<p class="sub">Mail copié le ${fr(d.dateInfo)}. Réponse attendue avant le <b>${fr(d.limite)} à 12h00</b>.</p>`:'')+
+  `<button class="sec" onclick="goStep(2)">Réponse reçue → étape suivante</button>`}
+ if(t===2){h+=hd('2. Le vote','<p>Le vote se fait sur WhatsApp, le responsable s’en occupe.</p><ol><li>Attendez le résultat du vote.</li><li>Choisissez ici la décision prise.</li><li>Appuyez sur « Passer à la rédaction ».</li></ol>')+
+  `<label>Décision</label><select id="x_dec" onchange="decUI()">${opts(DECS,d.dec)}</select><div id="x_wk" class="row${d.dec==='sanction'?'':' hid'}"><div><label>Week-ends fermes</label><input id="x_fe" type="number" min="0" value="${e(d.fe)}"></div><div><label>Week-ends avec sursis</label><input id="x_su" type="number" min="0" value="${e(d.su)}"></div></div><button onclick="toRedac()">Passer à la rédaction</button>`}
+ if(t===3){if(!d.body)d.body=build(d);h+=hd('3. Rédiger le courrier','<ol><li>Le texte est déjà préparé avec les faits reprochés.</li><li>Relisez-le et corrigez-le directement dans la zone.</li><li>Appuyez sur « Envoyer au bureau pour validation » : le PDF part par mail aux membres du pôle.</li></ol>')+
+  `<textarea id="body" style="min-height:320px">${e(d.body)}</textarea><button onclick="sendValid()">Envoyer au bureau pour validation</button><button class="sec" onclick="if(confirm('Remplacer le texte par une nouvelle version ?')){cur.body=build(cur);det()}">Régénérer le texte</button>`}
+ if(t===4){h+=hd('4. Valider et envoyer','<ol><li>Attendez que les membres du pôle valident le courrier.</li><li>Si tout est bon, appuyez sur « Validé par tous ».</li><li>Le PDF part à la secrétaire du District, qui l’envoie à l’arbitre et à son club.</li><li>S’il faut corriger : « Modifier le courrier ».</li></ol>')+
+  (d.ref?`<p>Courrier <b>${e(d.ref)}</b> prêt pour le bureau. ${lnk(d.draftBureau,'Ouvrir le brouillon')} ${/^https:\/\//.test(d.pdf||'')?`<a href="${e(d.pdf)}" target="_blank" rel="noopener">Voir le PDF</a>`:''}</p>`+(d.step===5?`<p><b>✔ Dossier terminé.</b> ${lnk(d.draftSec,'Ouvrir le brouillon pour la secrétaire')}</p>`:`<button onclick="sendSec()">Validé par tous → préparer l’envoi à la secrétaire</button><button class="sec" onclick="tab=3;det()">Modifier le courrier</button>`):'<p class="sub">Le courrier n’a pas encore été envoyé au bureau (étape 3).</p>')}
+ $('vDet').innerHTML=h+'</div>'}
+const lnk=(u,t)=>/^https:\/\//.test(u||'')?`<p><a href="${e(u)}" target="_blank" rel="noopener">${t}</a></p>`:'';
+async function draftInfo(){const d=cur;if(!d.email){msg('Ajoutez d’abord l’e-mail de l’arbitre (Modifier).',1);return}mark();
+ const t=infoMail(d,d.limite).split('\n');msg('Création du brouillon…');
+ try{const r=await api('draftInfo',{to:d.email,subject:t[0].replace('Objet : ',''),body:t.slice(1).join('\n')});d.draftInfo=r.link||'';await save(d);
+  msg(r.mode==='envoi'?'Mail envoyé.':'Brouillon créé : ouvrez-le dans Gmail et cliquez sur Envoyer.');det()}catch(x){msg(x.message,1)}}
+let ARB=[],ST=null;
+async function searchArb(){const q=$('q_arb').value.trim();if(!q)return;$('r_arb').innerHTML='<p class="sub">Recherche…</p>';
+ try{ARB=(await api('arbitre',{q})).items;$('r_arb').innerHTML=ARB.length?ARB.map((a,i)=>`<div class="card dos" onclick="pickArb(${i})"><b>${e(a.nom)}</b>${e(a.club)} ${e(a.email)}</div>`).join(''):'<p class="sub">Aucun résultat.</p>'}catch(x){$('r_arb').innerHTML='';msg(x.message,1)}}
+function pickArb(i){const a=ARB[i];$('f_nom').value=a.nom||'';if(a.email)$('f_email').value=a.email;if(a.club)$('f_copie').value=a.club;if(a.fonc)$('f_fonc').value=a.fonc;
+ if(a.civ&&[...$('f_civ').options].some(o=>o.value===a.civ))$('f_civ').value=a.civ;$('r_arb').innerHTML='';msg('Arbitre sélectionné. Vérifiez les champs.')}
+async function openSet(){show('vSet');$('vSet').innerHTML='<p class="sub">Chargement…</p>';try{ST=(await api('getSettings')).settings;setUI()}catch(x){msg(x.message,1);showList()}}
+function setUI(){$('vSet').innerHTML=`<button class="sec" onclick="showList()" style="margin:0 0 10px">← Retour</button><div class="card">${hd('Paramètres','<ol><li>« Membres du bureau » reçoivent les courriers à valider et sont en copie des mails.</li><li>Pour ajouter quelqu’un : « + Ajouter un membre », puis son nom et son e-mail.</li><li>« Brouillon Gmail » prépare le mail sans l’envoyer : il suffit de cliquer sur Envoyer.</li><li>Appuyez sur Enregistrer.</li></ol>')}
+<label>Membres du bureau</label>${ST.bureau.map((m,i)=>`<div class="row" style="grid-template-columns:1fr 1.4fr 44px;margin-bottom:6px"><input value="${e(m.nom)}" oninput="ST.bureau[${i}].nom=this.value" placeholder="Nom"><input value="${e(m.email)}" oninput="ST.bureau[${i}].email=this.value" placeholder="e-mail"><button class="sec" style="margin:0;padding:0" onclick="ST.bureau.splice(${i},1);setUI()">✕</button></div>`).join('')}
+<button class="sec" onclick="ST.bureau.push({nom:'',email:''});setUI()">+ Ajouter un membre</button>
+<label>Secrétaire administrative du District (e-mail)</label><input value="${e(ST.secretaire)}" oninput="ST.secretaire=this.value">
+<label>Mode d’envoi</label><select onchange="ST.mode=this.value"><option value="brouillon"${ST.mode!=='envoi'?' selected':''}>Brouillon Gmail (je clique sur Envoyer)</option><option value="envoi"${ST.mode==='envoi'?' selected':''}>Envoi direct</option></select>
+<button onclick="saveSet()">Enregistrer</button></div>`}
+async function saveSet(){try{await api('setSettings',{settings:ST});msg('Paramètres enregistrés.')}catch(x){msg(x.message,1)}}
+if(code())load();else show('vLogin');
+</script></body></html>
