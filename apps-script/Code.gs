@@ -1,14 +1,13 @@
 // Backend des dossiers PA24 — à coller dans un projet Apps Script de la boîte Gmail du pôle.
 const CFG = {
   CODE: 'CHANGER-CE-CODE',   // code d'accès partagé
-  TEMPLATE_ID: '',           // Google Doc modèle (marqueurs {{DATE}} {{DEST}} {{REFS}} {{CORPS}} {{SIGN1}} {{SIGN2}})
-  FOLDER_ID: '',             // dossier Drive d'archivage des PDF
-  SHEET_ID: '',              // Google Sheet (les onglets Dossiers et Journal sont créés automatiquement)
+  TEMPLATE_ID: '1WNawa_6ivqBxeyHIxWxb82j3IMPuo6B22i93uA7PYKQ',           // Google Doc modèle (créé depuis modele/Trame_courrier_PA24.docx)
+  FOLDER_ID: '114KQjUhDLZGe4pXVtysWBi11F147elLe',             // dossier Drive d'archivage des PDF
+  SHEET_ID: '1I_edtCRA8E3BGbLhVo8DiCj4y1umDGdfapTHIwLGWoM',              // Google Sheet (les onglets Dossiers et Journal sont créés automatiquement)
   TO_BUREAU: '',             // adresse du bureau du Pôle (validation)
   TO_SECRETAIRE: '',         // adresse de la secrétaire administrative du District
-  SAISON: '2025/2026',
-  FIREBASE_PROJECT: '',      // ID du projet Firebase (réglages : membres du bureau, secrétaire, mode d'envoi)
-  NOTION_DB: '',             // ID de la base Notion des arbitres (le jeton va dans Propriétés du script : NOTION_TOKEN)
+  SAISON: '2026/2027',
+  NOTION_DB: '3c688d51c0748053ac5fc60f3060e2dd',             // ID de la base Notion des arbitres (le jeton va dans Propriétés du script : NOTION_TOKEN)
   NOTION_MAP: { nom: ['nom', 'name', 'arbitre'], email: ['email', 'e-mail', 'mail', 'courriel'], club: ['club'], civ: ['civilité', 'civilite', 'genre'], fonc: ['fonction', 'catégorie', 'categorie', 'niveau'] }
 };
 
@@ -18,6 +17,7 @@ function doPost(e) {
     const d = JSON.parse(e.postData.contents);
     if (d.code !== CFG.CODE) return out({ ok: false, error: 'Code incorrect' });
     lock.waitLock(20000);
+    const x = extra(d); if (x) return out(x);
     if (d.action === 'list') return out({ ok: true, items: sh('Dossiers').getDataRange().getValues().filter(r => r[0]).map(r => JSON.parse(r[1])) });
     if (d.action === 'save') { store(d.item); return out({ ok: true }); }
     if (d.action === 'valid') return out({ ok: true, item: valid(d.item, d.pay), mode: settings().mode });
@@ -69,16 +69,21 @@ function valid(it, p) {
   const doc = DocumentApp.openById(copy.getId());
   const body = doc.getBody();
   const rep = (k, v) => body.replaceText('\\{\\{' + k + '\\}\\}', v);
-  rep('DATE', p.date);
-  rep('DEST', p.dest.join('\n'));
-  rep('REFS', refs.join('\n'));
-  rep('SIGN1', p.sigs[0][0] + ',\n' + p.sigs[0][1]);
-  rep('SIGN2', p.sigs[1][0] + ',\n' + p.sigs[1][1]);
+  rep('DEST1', p.dest[0] || '');
+  rep('DEST2', p.dest[1] || '');
+  rep('REF', 'Nos réfs : ' + ref);
+  rep('OBJET', 'Objet : ' + p.obj);
+  rep('COPIE', p.copie || '');
+  rep('S1N', p.sigs[0][0] + ',');
+  rep('S1F', p.sigs[0][1]);
+  rep('S2N', p.sigs[1][0] + ',');
+  rep('S2F', p.sigs[1][1]);
   const holder = body.findText('\\{\\{CORPS\\}\\}').getElement().getParent();
   let idx = body.getChildIndex(holder);
   p.body.split(/\n\s*\n/).map(s => s.trim()).filter(Boolean).forEach(t => {
     const bold = t.indexOf('**') === 0;
     body.insertParagraph(idx++, bold ? t.slice(2).trim() : t)
+      .setAttributes(holder.getAttributes())
       .setBold(bold).setAlignment(DocumentApp.HorizontalAlignment.JUSTIFY).setSpacingAfter(8);
   });
   body.removeChild(holder);
@@ -127,33 +132,15 @@ function autoriser() {
   DocumentApp.openById(CFG.TEMPLATE_ID);
 }
 
-// ---------- Réglages (Firestore, document reglages/pa24) ----------
-const fsUrl = () => 'https://firestore.googleapis.com/v1/projects/' + CFG.FIREBASE_PROJECT + '/databases/(default)/documents/reglages/pa24';
-const fsHead = () => ({ Authorization: 'Bearer ' + ScriptApp.getOAuthToken() });
-const toFs = v => Array.isArray(v) ? { arrayValue: { values: v.map(toFs) } }
-  : (v && typeof v === 'object') ? { mapValue: { fields: Object.keys(v).reduce((o, k) => (o[k] = toFs(v[k]), o), {}) } }
-  : { stringValue: String(v == null ? '' : v) };
-const fromFs = f => 'stringValue' in f ? f.stringValue : 'arrayValue' in f ? (f.arrayValue.values || []).map(fromFs)
-  : 'mapValue' in f ? Object.keys(f.mapValue.fields || {}).reduce((o, k) => (o[k] = fromFs(f.mapValue.fields[k]), o), {}) : '';
-
+// ---------- Réglages (onglet « Réglages » du Sheet, cellule A1) ----------
 function settings() {
   const def = { bureau: CFG.TO_BUREAU ? [{ nom: 'Bureau', email: CFG.TO_BUREAU }] : [], secretaire: CFG.TO_SECRETAIRE, mode: 'brouillon' };
-  if (!CFG.FIREBASE_PROJECT) return def;
-  const r = UrlFetchApp.fetch(fsUrl(), { headers: fsHead(), muteHttpExceptions: true });
-  if (r.getResponseCode() === 404) return def;
-  if (r.getResponseCode() !== 200) throw new Error('Firestore : ' + r.getContentText().slice(0, 150));
-  const f = JSON.parse(r.getContentText()).fields || {}, o = {};
-  Object.keys(f).forEach(k => o[k] = fromFs(f[k]));
-  return Object.assign(def, o);
+  const v = sh('Réglages').getRange('A1').getValue();
+  return v ? Object.assign(def, JSON.parse(v)) : def;
 }
 
 function setSettings(s) {
-  if (!CFG.FIREBASE_PROJECT) throw new Error('Firestore non configuré (FIREBASE_PROJECT)');
-  const fields = {};
-  ['bureau', 'secretaire', 'mode'].forEach(k => fields[k] = toFs(s[k]));
-  const r = UrlFetchApp.fetch(fsUrl() + '?updateMask.fieldPaths=bureau&updateMask.fieldPaths=secretaire&updateMask.fieldPaths=mode',
-    { method: 'patch', contentType: 'application/json', headers: fsHead(), payload: JSON.stringify({ fields: fields }), muteHttpExceptions: true });
-  if (r.getResponseCode() !== 200) throw new Error('Firestore : ' + r.getContentText().slice(0, 150));
+  sh('Réglages').getRange('A1').setValue(JSON.stringify({ bureau: s.bureau, secretaire: s.secretaire, mode: s.mode }));
 }
 
 const bureauMails = st => st.bureau.map(m => m.email).filter(Boolean).join(',');
