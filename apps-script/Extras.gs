@@ -1,7 +1,7 @@
 // Accès par e-mail, votes du bureau, contrôle IA (Gemini, 2 appels). Contient doPost : dans Code.gs, renommez l'ancienne doPost en doPostOld. À ajouter comme fichier « Extras » du projet Apps Script.
 const EXTRA = {
-  REFS: { RI: '', Statut: '' },            // IDs des Google Docs (PDF ouverts avec Google Docs) : règlement intérieur, Statut
-  MODEL_ROUTE: 'gemini-3.1-flash-lite',    // appel 1 : repérage des articles utiles (modèle léger)
+    REFS: { RI: '1t1UOHmTkNx_GnHPADez95Z-DxzK_gNE1VJitoD7zHao', Statut: '17wMqvBBCbISX4nZWLXlVi0EAV54cQKD7xGM-uogom9Q' },
+MODEL_ROUTE: 'gemini-3.1-flash-lite',    // appel 1 : repérage des articles utiles (modèle léger)
   MODEL_CHECK: 'gemini-3.5-flash',         // appel 2 : correction + conformité sur ces seuls articles
   ALWAYS: ['Statut 39', 'RI Annexe 3']     // toujours inclus : mesures administratives + barème
 };
