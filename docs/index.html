@@ -85,7 +85,7 @@ function build(d){
 function head(d){
  const dest=[(d.civ==='Monsieur le Président'?d.nom:d.civ+' '+d.nom),(d.civ==='Monsieur le Président'?'Monsieur le Président':d.fonc)].filter(Boolean);
  const t=new Date().toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
- const ref=['Nos réfs : '+(d.ref||'PA24-2026/2027-(auto)'),'Objet : '+T[d.type].obj];
+ const ref=['Nos réfs : '+(d.ref||'PA24-2026/2027-(auto)'),'Objet : '+OBJ(d)];
  if(d.copie)ref.push('Copie au club '+(/^(de |du |des |l’|d’)/i.test(d.copie)?d.copie:'de '+d.copie));
  return{date:'Marsac sur l’Isle, le '+t,dest,ref};
 }
@@ -95,7 +95,43 @@ const CFG={url:'https://script.google.com/macros/s/AKfycbz5TDXJamN94S42zdRsTwhMz
 const SG=[['Quentin BERTHELET','Responsable du Pôle Arbitrage 24'],['Aubin SOLER','Président de la CDA24']];
 const STEPS=['','À informer','Vote en cours','Courrier à rédiger','En validation','Terminé'];
 const DECS=[['rappel','Rappel aux devoirs de la fonction'],['sanction','Soustraction de désignation (art. 39)'],['peda','Action pédagogique'],['exclusion','Exclusion du Pôle Promotionnel'],['nonpres','Non-présentation au titre régional'],['libre','Autre (je rédige moi-même)']];
-const TYPES=[['absence','Absence sur rencontre'],['indispo','Indisponibilité tardive'],['admin','Manquement administratif'],['promo','Pôle Promotionnel'],['club','Réponse à un club']];
+// Barème des sanctions disciplinaires 2026-2027 (Annexe 3 du RI). b = [1ère fois, récidive] ; t : we = week-ends de non désignation, rao = rappel à l'ordre, exam = examen par le Pôle Arbitrage, x = non précisé.
+const W=n=>({t:'we',n}),EX={t:'exam'},NX={t:'x'},RAO={t:'rao'};
+const MOTIFS=[
+ {k:'indispo2',g:'Indisponibilité',l:'Indisponibilité moins de 2 jours avant la rencontre',tpl:'indispo',obj:'Indisponibilité tardive',b:[W(2),W(4)]},
+ {k:'indispo5',g:'Indisponibilité',l:'Indisponibilité entre 5 et 2 jours avant la rencontre',tpl:'indispo',obj:'Indisponibilité tardive',b:[W(1),W(2)]},
+ {k:'absmatch',g:'Absences non justifiées',l:'Absence non justifiée à une rencontre',tpl:'absence',obj:'Absence sur rencontre',b:[W(2),W(4)]},
+ {k:'absconv',g:'Absences non justifiées',l:'Absence à une convocation des instances',tpl:'autre',obj:'Absence à une convocation',b:[W(1),W(2)]},
+ {k:'absstage',g:'Absences non justifiées',l:'Absence à un stage obligatoire',tpl:'autre',obj:'Absence à un stage obligatoire',b:[W(1),W(2)]},
+ {k:'absrap',g:'Absences non justifiées',l:'Absence de rapport dans les 72 heures',tpl:'autre',obj:'Absence de rapport',b:[W(1),W(2)],am:'20 € / 50 €'},
+ {k:'retobs',g:'Absences non justifiées',l:'Retard de rapport (observation, délégation, accompagnement)',tpl:'autre',obj:'Retard de rapport',b:[NX,EX],am:'10 €'},
+ {k:'trio',g:'Infractions lors des rencontres',l:'Comportement inadapté au sein du trio arbitral',tpl:'autre',obj:'Comportement au sein du trio arbitral',b:[EX,NX]},
+ {k:'fmimin',g:'Infractions lors des rencontres',l:'Manquement mineur administratif sur la FMI',tpl:'admin',obj:'Manquement administratif',b:[RAO,{t:'we',n:1,note:'+ formation FMI obligatoire'}],am:'si absence à la formation FMI'},
+ {k:'fmisig',g:'Infractions lors des rencontres',l:'Manquement significatif sur la FMI (oubli ou retrait de carton…)',tpl:'admin',obj:'Manquement administratif',b:[EX,NX]},
+ {k:'reserve',g:'Infractions lors des rencontres',l:'Refus d’enregistrer une réserve technique',tpl:'autre',obj:'Réserve technique',b:[EX,NX]},
+ {k:'fautetech',g:'Infractions lors des rencontres',l:'Faute technique entraînant une réserve recevable',tpl:'autre',obj:'Faute technique',b:[EX,NX]},
+ {k:'fauteadm',g:'Infractions lors des rencontres',l:'Faute administrative ayant conduit à l’ouverture d’un dossier par une commission',tpl:'admin',obj:'Manquement administratif',b:[EX,NX]},
+ {k:'ethique',g:'Devoirs de l’arbitre',l:'Atteinte à l’éthique, attitude ou fait incompatible avec la fonction',tpl:'autre',obj:'Atteinte à l’éthique de l’arbitrage',b:[EX,NX]},
+ {k:'commission',g:'Comportement',l:'Conduite inconvenante devant une commission du District',tpl:'autre',obj:'Comportement devant une commission',b:[RAO,W(1)]},
+ {k:'critiques',g:'Comportement',l:'Critiques ou comportement inconvenant (collègue, club, officiel, réseaux sociaux)',tpl:'autre',obj:'Comportement inconvenant',b:[EX,NX]},
+ {k:'promo',g:'Autres courriers',l:'Pôle Promotionnel (exclusion / non-présentation)',tpl:'promo',obj:'Pôle Promotionnel 2026/2027',b:[]},
+ {k:'club',g:'Autres courriers',l:'Réponse à un club (récusation…)',tpl:'club',obj:'Demande de récusation d’arbitre',b:[]}
+];
+T.autre={obj:'Manquement aux obligations',i:d=>`Le secrétariat du Pôle Arbitrage a été informé de faits vous concernant${d.match?', en lien avec la rencontre '+d.match:''}${d.date?' du '+d.date:''}.`};
+function OBJ(d){return d.objet||T[d.type].obj}
+function motifOpts(d){const k0=d.motif||({absence:'absmatch',indispo:'indispo2',admin:'fmimin',promo:'promo',club:'club'})[d.type]||'absmatch',g={};
+ MOTIFS.forEach(m=>(g[m.g]=g[m.g]||[]).push(m));
+ return Object.keys(g).map(k=>`<optgroup label="${e(k)}">${g[k].map(m=>`<option value="${m.k}"${m.k===k0?' selected':''}>${e(m.l)}</option>`).join('')}</optgroup>`).join('')}
+const bareme=d=>{const mo=MOTIFS.find(m=>m.k===d.motif);return mo&&mo.b.length?{mo,sp:mo.b[d.recid?1:0]||NX}:null};
+const spT=s=>s.t==='we'?s.n+' week-end'+(s.n>1?'s':'')+' de non désignation'+(s.note?' '+s.note:''):s.t==='rao'?'rappel à l’ordre (RAO)':s.t==='exam'?'examen par le Pôle Arbitrage (pas de sanction fixée)':'non précisé au barème';
+const NS=[{l:'Rappel aux devoirs',dec:'rappel'},{l:'Action pédagogique',dec:'peda'},{l:'Aucune suite',dec:'libre'}];
+const wlab=(f,s)=>[f?we(f)+(f>1?' fermes':' ferme'):'',s?(f?'+ ':'')+we(s)+' avec sursis':''].filter(Boolean).join(' ');
+function setupHTML(d){const br=bareme(d),n=br&&br.sp.t==='we'?br.sp.n:1;
+ const hint=br?`<p class="sub">Barème 2026-2027 · ${e(br.mo.l)}<br>1ère fois : ${spT(br.mo.b[0])} · récidive : ${spT(br.mo.b[1])}${br.mo.am?' · amende '+e(br.mo.am):''}<br><b>Applicable ici${d.recid?' (récidive)':''} : ${spT(br.sp)}</b></p>`:'<p class="sub">Motif hors barème : proposez librement.</p>';
+ const row=(f,s,c)=>`<div class="row" style="grid-template-columns:1.3fr 1fr 1fr;align-items:center;margin:4px 0"><label class="chk" style="margin:0"><input type="checkbox" class="sr"${c?' checked':''}> Non-désignation</label><input type="number" min="0" class="sfe" value="${f}"><input type="number" min="0" class="ssu" value="${s}"></div>`;
+ return `<p><b>Propositions soumises au vote</b></p>${hint}`+NS.map((o,i)=>`<label class="chk" style="margin:4px 0"><input type="checkbox" class="pr" value="${i}"${i!==1?' checked':''}> ${e(o.l)}</label>`).join('')+
+ `<div class="row" style="grid-template-columns:1.3fr 1fr 1fr;margin-top:8px"><span class="sub">Week-ends de non désignation</span><span class="sub">Fermes</span><span class="sub">Sursis</span></div>`+row(n,0,1)+row(n,n,br&&br.sp.t==='we'?1:0)+row(0,n,0)+
+ `<label>Autre proposition (facultatif)</label><input id="v_other"><label class="chk"><input type="checkbox" id="v_secret"> Masquer les votes des autres jusqu’à la clôture</label><button onclick="voteOpen()">Ouvrir le vote</button>`}
 let D=[],cur=null,tab=1,filt='actifs';
 const iso=()=>new Date().toISOString().slice(0,10);
 const fr=s=>new Date(s+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'long',year:'numeric'});
@@ -123,13 +159,13 @@ function showList(){show('vList');
  $('chips').innerHTML=F.map(([k,l])=>`<button class="chip${k===filt?' on':''}" onclick="filt='${k}';showList()">${l}</button>`).join('');
  const L=D.filter(d=>filt==='all'||(filt==='actifs'?d.step<5:String(d.step)===filt)).sort((a,b)=>b.maj-a.maj);
  $('cards').innerHTML=L.length?L.map(d=>{const late=d.step===1&&d.limite&&d.limite<iso();
-  return `<div class="card dos" onclick="openD('${d.id}')"><b>${e(d.nom)}</b>${e(T[d.type].obj)}<br><span class="bdg${late?' late':''}">${lab(d)}${d.step===1&&d.limite?' · avant le '+fr(d.limite):''}</span></div>`}).join(''):'<p class="sub">Aucun dossier dans cette liste.</p>'}
-function newD(){cur={type:'absence',civ:'Monsieur',fonc:'Arbitre',nom:'',email:'',copie:'',match:'',date:'',faits:'',dec:'rappel',fe:1,su:0,fee:100,appel:true,step:1,s1n:SG[0][0],s1f:SG[0][1],s2n:SG[1][0],s2f:SG[1][1],body:''};form()}
+  return `<div class="card dos" onclick="openD('${d.id}')"><b>${e(d.nom)}</b>${e(OBJ(d))}<br><span class="bdg${late?' late':''}">${lab(d)}${d.step===1&&d.limite?' · avant le '+fr(d.limite):''}</span></div>`}).join(''):'<p class="sub">Aucun dossier dans cette liste.</p>'}
+function newD(){cur={type:'absence',motif:'absmatch',objet:'Absence sur rencontre',recid:false,civ:'Monsieur',fonc:'Arbitre',nom:'',email:'',copie:'',match:'',date:'',faits:'',dec:'rappel',fe:1,su:0,fee:100,appel:true,step:1,s1n:SG[0][0],s1f:SG[0][1],s2n:SG[1][0],s2f:SG[1][1],body:''};form()}
 function editD(){form()}
 function form(){show('vForm');const d=cur;
  $('vForm').innerHTML=`<div class="card">${hd(d.id?'Modifier le dossier':'Nouveau dossier','<ol><li>Choisissez le type de courrier.</li><li>Écrivez le nom de l’arbitre.</li><li>Dans « Faits reprochés », décrivez simplement ce qui s’est passé.</li><li>Appuyez sur Enregistrer.</li></ol>')}
 <label>Chercher dans la base des arbitres</label><div class="row"><input id="q_arb" placeholder="Nom"><button onclick="searchArb()" style="margin:0">Chercher</button></div><div id="r_arb"></div>
-<label>Type</label><select id="f_type">${opts(TYPES,d.type)}</select>
+<label>Motif (barème 2026-2027)</label><select id="f_motif">${motifOpts(d)}</select><label class="chk"><input type="checkbox" id="f_recid"${d.recid?' checked':''}> Récidive (déjà sanctionné pour ce motif)</label>
 <div class="row"><div><label>Civilité</label><select id="f_civ">${opts(['Monsieur','Madame','Monsieur le Président'].map(x=>[x,x]),d.civ)}</select></div><div><label>Fonction</label><input id="f_fonc" value="${e(d.fonc)}"></div></div>
 <label>Prénom NOM</label><input id="f_nom" value="${e(d.nom)}">
 <label>E-mail de l’arbitre</label><input id="f_email" type="email" value="${e(d.email)}">
@@ -138,7 +174,7 @@ function form(){show('vForm');const d=cur;
 <label>Date</label><input id="f_date" value="${e(d.date)}" placeholder="dimanche 7 septembre 2025">
 <label>Faits reprochés (la phrase commence par « A cette occasion, »)</label><textarea id="f_faits" placeholder="il semblerait que le licencié X se soit montré critique à l’encontre des arbitres, notamment à la 55e minute…">${e(d.faits)}</textarea>
 <button onclick="saveForm()">Enregistrer</button><button class="sec" onclick="${d.id?'det()':'showList()'}">Annuler</button></div>`}
-async function saveForm(){const d=cur;['type','civ','fonc','nom','email','copie','match','date','faits'].forEach(k=>d[k]=$('f_'+k).value.trim());
+async function saveForm(){const d=cur;['civ','fonc','nom','email','copie','match','date','faits'].forEach(k=>d[k]=$('f_'+k).value.trim());const mo=MOTIFS.find(m=>m.k===$('f_motif').value)||MOTIFS[2];d.motif=mo.k;d.type=mo.tpl;d.objet=mo.obj;d.recid=$('f_recid').checked;
  if(!d.nom){$('f_nom').focus();return}
  d.id=d.id||Date.now().toString(36);try{await save(d)}catch(x){msg(x.message,1)}openD(d.id)}
 function openD(id){cur=D.find(x=>x.id===id);tab=Math.min(cur.step,4);det()}
@@ -153,13 +189,13 @@ async function copyMail(){const d=cur;mark();
 async function goStep(n){cur.step=Math.max(cur.step,n);tab=n;try{await save(cur)}catch(x){msg(x.message,1)}det()}
 function decUI(){$('x_wk').classList.toggle('hid',$('x_dec').value!=='sanction')}
 function toRedac(){const d=cur;d.dec=$('x_dec').value;d.fe=$('x_fe').value;d.su=$('x_su').value;d.appel=d.dec==='sanction'||d.dec==='rappel';d.body='';goStep(3)}
-function payload(){const d=cur,h=head(d);return{obj:T[d.type].obj,date:h.date,dest:h.dest,copie:h.ref[2]||'',body:d.body,sigs:[[d.s1n,d.s1f],[d.s2n,d.s2f]],resume:decLabel(d)}}
+function payload(){const d=cur,h=head(d);return{obj:OBJ(d),date:h.date,dest:h.dest,copie:h.ref[2]||'',body:d.body,sigs:[[d.s1n,d.s1f],[d.s2n,d.s2f]],resume:decLabel(d)}}
 async function sendValid(){cur.body=$('body').value;msg('Envoi en cours…');
  try{const r=await api('valid',{item:cur,pay:payload()});cur=r.item;up(cur);tab=4;msg(r.mode==='envoi'?'Envoyé au bureau pour validation.':'Brouillon créé dans Gmail : ouvrez-le et cliquez sur Envoyer.');det()}catch(x){msg(x.message,1)}}
 async function sendSec(){if(!confirm('Préparer l’envoi du courrier à la secrétaire du District ?'))return;msg('Envoi en cours…');
  try{const r=await api('secretaire',{id:cur.id});cur=r.item;up(cur);msg(r.mode==='envoi'?'Envoyé à la secrétaire.':'Brouillon créé dans Gmail : ouvrez-le et cliquez sur Envoyer.');det()}catch(x){msg(x.message,1)}}
 function det(){show('vDet');const d=cur,t=tab,TB=['Informer','Voter','Rédiger','Valider'];
- let h=`<button class="sec" onclick="showList()" style="margin:0 0 10px">← Tous les dossiers</button><div class="card"><b>${e(d.nom)}</b> · ${e(T[d.type].obj)}<br><span class="bdg">${lab(d)}</span> · <a href="#" onclick="editD();return false">Modifier</a></div><div class="tabs">${TB.map((x,i)=>`<button class="${i+1===t?'on':''}" onclick="tab=${i+1};det()">${i+1}. ${x}</button>`).join('')}</div><div class="card">`;
+ let h=`<button class="sec" onclick="showList()" style="margin:0 0 10px">← Tous les dossiers</button><div class="card"><b>${e(d.nom)}</b> · ${e(OBJ(d))}<br><span class="bdg">${lab(d)}</span> · <a href="#" onclick="editD();return false">Modifier</a></div><div class="tabs">${TB.map((x,i)=>`<button class="${i+1===t?'on':''}" onclick="tab=${i+1};det()">${i+1}. ${x}</button>`).join('')}</div><div class="card">`;
  if(t===1){h+=hd('1. Informer l’arbitre','<ol><li>Appuyez sur « Créer le brouillon dans Gmail » : le mail est prêt, il reste à cliquer sur Envoyer. (Ou « Copier le mail » pour le coller vous-même.)</li><li>L’arbitre a 4 jours pour répondre.</li><li>Quand il a répondu, appuyez sur « Réponse reçue ».</li></ol>')+
   `<div class="box">${e(infoMail(d,d.limite||add(iso(),4)))}</div><button onclick="draftInfo()">Créer le brouillon dans Gmail</button><button class="sec" onclick="copyMail()">Copier le mail</button>${lnk(d.draftInfo,'Ouvrir le brouillon dans Gmail')}`+
   (d.dateInfo?`<p class="sub">Mail copié le ${fr(d.dateInfo)}. Réponse attendue avant le <b>${fr(d.limite)} à 12h00</b>.</p>`:'')+
@@ -199,7 +235,7 @@ const poll=(fn,ms)=>{clearInterval(POLL);POLL=setInterval(fn,ms)};
 const isAdm=()=>!ME||ME.role==='admin';
 function voteInner(d){const v=d.vote,B=voters(),me=(ME&&ME.nom)||'';
  if(!v){if(!isAdm())return '<p class="sub">Aucun vote ouvert.</p>';
-  return `<p><b>Propositions soumises au vote</b></p>${PRESETS.map((o,i)=>`<label class="chk" style="margin:4px 0"><input type="checkbox" class="pr" value="${i}"${(i<4||i===6)?' checked':''}> ${e(o.l)}</label>`).join('')}<label>Autre proposition (facultatif)</label><input id="v_other"><label class="chk"><input type="checkbox" id="v_secret"> Masquer les votes des autres jusqu’à la clôture</label><button onclick="voteOpen()">Ouvrir le vote</button>`}
+  return setupHTML(d)}
  const bal=v.ballots,names=B.concat(Object.keys(bal).filter(k=>B.indexOf(k)<0)),mine=bal[me];
  let h=`<p><b>${v.open?'Vote en cours':'Vote clos'}</b> · ${Object.keys(bal).length}/${B.length||'?'} ont voté${v.secret&&v.open?' · bulletins masqués':''}</p>`;
  const sym=k=>{const x=bal[k];return !x?'⬜ n’a pas voté':x==='✓'?'✅ a voté':x===DEP?'✅ se déporte':'✅ '+e(x)};
@@ -217,7 +253,10 @@ function resultInner(d){const v=d.vote;if(!v||v.open)return '';const c=tally(v),
 function applyOpt(i){const o=cur.vote.options[i];if(typeof o==='string'){msg('Choisissez la décision dans le formulaire ci-dessous.');return}
  $('x_dec').value=o.dec;$('x_fe').value=o.fe;$('x_su').value=o.su;decUI();msg('Décision pré-remplie : '+o.l+'. Vérifiez puis passez à la rédaction.')}
 async function voteAct(a,p){try{const r=await api(a,Object.assign({id:cur.id},p||{}));cur=r.item;up(cur);VSEL='';if(isAdm())det();else memDet()}catch(x){msg(x.message,1)}}
-const voteOpen=()=>{const o=[...document.querySelectorAll('.pr:checked')].map(c=>PRESETS[+c.value]),t=$('v_other').value.trim();if(t)o.push({l:t,dec:'libre',fe:0,su:0});if(o.length<2){msg('Choisissez au moins 2 propositions.',1);return}voteAct('voteOpen',{options:o,secret:$('v_secret').checked})};
+const voteOpen=()=>{const br=bareme(cur),pr=[...document.querySelectorAll('.pr:checked')].map(c=>Object.assign({fe:0,su:0},NS[+c.value])),S=[];
+ document.querySelectorAll('.sr').forEach((c,i)=>{if(!c.checked)return;const f=Math.max(0,parseInt(document.querySelectorAll('.sfe')[i].value)||0),s=Math.max(0,parseInt(document.querySelectorAll('.ssu')[i].value)||0);if(!f&&!s)return;S.push({l:wlab(f,s)+(br&&br.sp.t==='we'&&f===br.sp.n&&!s?' (barème)':''),dec:'sanction',fe:f,su:s})});
+ const t=$('v_other').value.trim(),all=[...pr.filter(x=>x.dec==='rappel'),...S,...pr.filter(x=>x.dec==='peda'),...pr.filter(x=>x.dec==='libre'),...(t?[{l:t,dec:'libre',fe:0,su:0}]:[])],u=all.filter((x,i)=>all.findIndex(y=>y.l===x.l)===i);
+ if(u.length<2){msg('Choisissez au moins 2 propositions.',1);return}voteAct('voteOpen',{options:u,secret:$('v_secret').checked})};
 const voteCast=()=>{const ch=document.querySelector('input[name=v_ch]:checked');if(!ch){msg('Choisissez une proposition.',1);return}voteAct('voteCast',{choice:ch.value,who:($('v_who')||{}).value})};
 const voteClose=()=>{if(confirm('Clôturer le vote ? Les résultats seront affichés.'))voteAct('voteClose')};
 async function refreshVote(){try{const r=await api('get',{id:cur.id});cur=r.item;up(cur);const vb=$('voteBox');if(!vb)return;vb.innerHTML=voteInner(cur);const rb=$('resBox');if(rb)rb.innerHTML=resultInner(cur);if(!(cur.vote&&cur.vote.open))clearInterval(POLL)}catch(x){}}
@@ -225,15 +264,15 @@ async function refreshMem(){try{D=(await api('list')).items;memList()}catch(x){}
 function showMem(){show('vMem');memList();poll(refreshMem,8000)}
 function memList(){const L=D.filter(d=>d.vote).sort((a,b)=>(b.vote.open?1:0)-(a.vote.open?1:0)||(b.maj||0)-(a.maj||0));
  $('vMem').innerHTML=`<div class="hd"><h1>Mes votes</h1><button class="q" title="Se déconnecter" onclick="logout()">⎋</button></div><p class="sub">Connecté : ${e(ME.nom)}</p>`+
- (L.length?L.map(d=>{const dv=d.vote.ballots[ME.nom];return `<div class="card dos" onclick="memOpen('${d.id}')"><b>${e(d.nom)}</b>${e(T[d.type].obj)}<br><span class="bdg${d.vote.open&&!dv?' late':''}">${d.vote.open?(dv?'Vote en cours · vous avez voté':'À voter'):'Vote clos'}</span></div>`}).join(''):'<p class="sub">Aucun vote pour le moment.</p>')+
+ (L.length?L.map(d=>{const dv=d.vote.ballots[ME.nom];return `<div class="card dos" onclick="memOpen('${d.id}')"><b>${e(d.nom)}</b>${e(OBJ(d))}<br><span class="bdg${d.vote.open&&!dv?' late':''}">${d.vote.open?(dv?'Vote en cours · vous avez voté':'À voter'):'Vote clos'}</span></div>`}).join(''):'<p class="sub">Aucun vote pour le moment.</p>')+
  `<div class="card"><div class="hd"><b>Mode d’emploi</b><button class="q" onclick="this.parentNode.nextElementSibling.classList.toggle('hid')">?</button></div><div class="help hid"><ol><li>Touchez un dossier « À voter ».</li><li>Choisissez une proposition puis « Voter ».</li><li>Vous pouvez changer votre vote tant qu’il est ouvert.</li><li>La page se met à jour toute seule.</li></ol></div></div>`}
 function memOpen(id){cur=D.find(x=>x.id===id);VSEL='';memDet()}
 function memDet(){show('vMem');const d=cur;
- $('vMem').innerHTML=`<button class="sec" onclick="showMem()" style="margin:0 0 10px">← Mes votes</button><div class="card"><b>${e(d.nom)}</b> · ${e(T[d.type].obj)}${d.match?'<br>'+e(d.match):''}${d.date?' · '+e(d.date):''}<p class="sub" style="white-space:pre-wrap">${e(d.faits)}</p></div><div class="card">${hd('Voter','<ol><li>Choisissez une proposition.</li><li>Appuyez sur « Voter ».</li><li>Vous pouvez changer tant que le vote est ouvert.</li></ol>')}<div id="voteBox">${voteInner(d)}</div></div>`;
+ $('vMem').innerHTML=`<button class="sec" onclick="showMem()" style="margin:0 0 10px">← Mes votes</button><div class="card"><b>${e(d.nom)}</b> · ${e(OBJ(d))}${d.match?'<br>'+e(d.match):''}${d.date?' · '+e(d.date):''}<p class="sub" style="white-space:pre-wrap">${e(d.faits)}</p></div><div class="card">${hd('Voter','<ol><li>Choisissez une proposition.</li><li>Appuyez sur « Voter ».</li><li>Vous pouvez changer tant que le vote est ouvert.</li></ol>')}<div id="voteBox">${voteInner(d)}</div></div>`;
  if(d.vote&&d.vote.open)poll(refreshVote,5000)}
 let IA=null;
 async function runIA(){cur.body=$('body').value;$('iaOut').innerHTML='<p class="sub">Analyse en cours (10 à 30 secondes)…</p>';const v=cur.vote;
- try{IA=(await api('ia',{names:[cur.nom,cur.copie],text:cur.body,ctx:{type:T[cur.type].obj,faits:cur.faits,mailInfoEnvoyeLe:cur.dateInfo||null,delaiReponseJusquau:cur.limite||null,decision:decLabel(cur),resultatVote:v?tally(v):null,nbVotants:v?Object.keys(v.ballots).length:0,nbMembresBureau:((ST&&ST.bureau)||[]).length}})).result;showIA()}catch(x){$('iaOut').innerHTML='';msg(x.message,1)}}
+ try{IA=(await api('ia',{names:[cur.nom,cur.copie],text:cur.body,ctx:{type:OBJ(cur),motif:(MOTIFS.find(m=>m.k===cur.motif)||{}).l||null,recidive:!!cur.recid,faits:cur.faits,mailInfoEnvoyeLe:cur.dateInfo||null,delaiReponseJusquau:cur.limite||null,decision:decLabel(cur),resultatVote:v?tally(v):null,nbVotants:v?Object.keys(v.ballots).length:0,nbMembresBureau:((ST&&ST.bureau)||[]).length}})).result;showIA()}catch(x){$('iaOut').innerHTML='';msg(x.message,1)}}
 function showIA(){const r=IA,col={haute:'#c0392b',moyenne:'#d68910',faible:'#5b6785'},cs=r.corrections||[];
  $('iaOut').innerHTML=`<div class="help"><b>Verdict : ${e(r.verdict)}</b><br><span class="sub">Articles consultés : ${(r.refs||[]).map(e).join(', ')||'aucun'}</span><br>${cs.length?'<b>Corrections</b><ul>'+cs.map(x=>'<li>'+e(x)+'</li>').join('')+'</ul><button onclick="useIA()">Appliquer le texte corrigé</button>':'Aucune faute trouvée.'}<br><b>Points de vigilance</b><ul>${(r.points||[]).map(p=>`<li><b style="color:${col[p.gravite]||'inherit'}">${e(p.gravite)}</b> : ${e(p.point)}<br><i>${e(p.conseil)}</i></li>`).join('')||'<li>Rien à signaler.</li>'}</ul><p class="sub">Aide à la relecture : cela ne garantit pas que la décision soit inattaquable.</p></div>`}
 function useIA(){$('body').value=IA.texte_corrige;cur.body=IA.texte_corrige;msg('Texte corrigé appliqué. Relisez-le.')}
