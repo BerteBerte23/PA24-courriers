@@ -1,4 +1,4 @@
-// Votes du bureau + contrôle IA (Gemini, 2 appels). À ajouter comme fichier « Extras » du projet Apps Script.
+// Accès par e-mail, votes du bureau, contrôle IA (Gemini, 2 appels). Contient doPost : dans Code.gs, renommez l'ancienne doPost en doPostOld. À ajouter comme fichier « Extras » du projet Apps Script.
 const EXTRA = {
   REFS: { RI: '', Statut: '' },            // IDs des Google Docs (PDF ouverts avec Google Docs) : règlement intérieur, Statut
   MODEL_ROUTE: 'gemini-3.1-flash-lite',    // appel 1 : repérage des articles utiles (modèle léger)
@@ -6,31 +6,82 @@ const EXTRA = {
   ALWAYS: ['Statut 39', 'RI Annexe 3']     // toujours inclus : mesures administratives + barème
 };
 
-// Pendant un vote ouvert, les choix ne sont pas visibles (seulement qui a voté).
-function pub(it) {
-  if (!(it.vote && it.vote.open)) return it;
+// ---------- Accès par e-mail (membre du bureau, admin ou non) ; le code CFG.CODE reste un accès admin de secours ----------
+function settingsC() {
+  const c = CacheService.getScriptCache(), v = c.get('st');
+  if (v) return JSON.parse(v);
+  const s = settings();
+  c.put('st', JSON.stringify(s), 120);
+  return s;
+}
+
+function auth(d) {
+  if (d.code && d.code === CFG.CODE) return { role: 'admin', nom: '', email: '' };
+  const em = String(d.email || '').toLowerCase().trim();
+  if (!em) return null;
+  const m = settingsC().bureau.filter(b => String(b.email || '').toLowerCase().trim() === em)[0];
+  return m ? { role: m.admin ? 'admin' : 'membre', nom: m.nom, email: m.email } : null;
+}
+
+// Bulletins : visibles par tous, sauf vote « secret » en cours (chacun ne voit que le sien).
+function pub(it, who) {
+  if (!(it.vote && it.vote.open && it.vote.secret)) return it;
   const c = JSON.parse(JSON.stringify(it));
-  Object.keys(c.vote.ballots).forEach(k => c.vote.ballots[k] = '✓');
+  Object.keys(c.vote.ballots).forEach(k => { if (k !== who) c.vote.ballots[k] = '✓'; });
   return c;
 }
 
-function extra(d) {
-  if (d.action === 'list') return { ok: true, items: sh('Dossiers').getDataRange().getValues().filter(r => r[0]).map(r => pub(JSON.parse(r[1]))) };
-  if (d.action === 'save' || d.action === 'valid') {
-    try { d.item.vote = get(d.item.id).vote; } catch (x) { delete d.item.vote; }
-    if (d.action === 'save') { store(d.item); return { ok: true }; }
-    return; // 'valid' continue dans doPost
+const memberView = it => ({ id: it.id, nom: it.nom, type: it.type, match: it.match, date: it.date, faits: it.faits, step: it.step, vote: it.vote, maj: it.maj });
+
+function doPost(e) {
+  try {
+    const d = JSON.parse(e.postData.contents);
+    const au = auth(d);
+    if (!au) return out({ ok: false, error: 'Adresse inconnue' });
+    const A = d.action;
+    if (au.role !== 'admin' && ['whoami', 'list', 'get', 'voteCast', 'getSettings'].indexOf(A) < 0) return out({ ok: false, error: 'Accès réservé aux admins' });
+    const lock = LockService.getScriptLock();
+    const write = ['whoami', 'list', 'get', 'getSettings', 'arbitre'].indexOf(A) < 0;
+    if (write) lock.waitLock(20000);
+    try { return out(route(A, d, au)); } finally { if (write) { try { lock.releaseLock(); } catch (x) {} } }
+  } catch (err) {
+    return out({ ok: false, error: String(err) });
   }
-  if (d.action.indexOf('vote') === 0) {
+}
+
+function route(A, d, au) {
+  const adm = au.role === 'admin';
+  const view = it => adm ? pub(it, au.nom) : memberView(pub(it, au.nom));
+  if (A === 'whoami') return { ok: true, me: { role: au.role, nom: au.nom, email: au.email } };
+  if (A === 'list') {
+    let items = sh('Dossiers').getDataRange().getValues().filter(r => r[0]).map(r => JSON.parse(r[1]));
+    if (!adm) items = items.filter(it => it.vote);
+    return { ok: true, items: items.map(view) };
+  }
+  if (A === 'get') return { ok: true, item: view(get(d.id)) };
+  if (A === 'getSettings') { const st = settings(); if (!adm) st.bureau = st.bureau.map(m => ({ nom: m.nom })); return { ok: true, settings: st }; }
+  if (A === 'voteOpen' || A === 'voteCast' || A === 'voteClose') {
     const it = get(d.id);
-    if (d.action === 'voteOpen') it.vote = { options: d.options, ballots: {}, open: true };
+    if (A === 'voteOpen') it.vote = { options: d.options, ballots: {}, open: true, secret: !!d.secret };
     else if (!it.vote) throw new Error('Aucun vote ouvert');
-    else if (d.action === 'voteCast') { if (!it.vote.open) throw new Error('Le vote est clos'); it.vote.ballots[d.who] = d.choice; }
-    else if (d.action === 'voteClose') it.vote.open = false;
+    else if (A === 'voteCast') {
+      if (!it.vote.open) throw new Error('Le vote est clos');
+      const who = au.nom || d.who;
+      if (!who) throw new Error('Votant inconnu');
+      it.vote.ballots[who] = d.choice;
+    } else it.vote.open = false;
     it.maj = Date.now(); store(it);
-    return { ok: true, item: pub(it) };
+    return { ok: true, item: view(it) };
   }
-  if (d.action === 'ia') return { ok: true, result: ia(d) };
+  if (A === 'save' || A === 'valid') { try { d.item.vote = get(d.item.id).vote; } catch (x) { delete d.item.vote; } }
+  if (A === 'save') { store(d.item); return { ok: true }; }
+  if (A === 'valid') return { ok: true, item: pub(valid(d.item, d.pay), ''), mode: settings().mode };
+  if (A === 'secretaire') return { ok: true, item: pub(secretaire(d.id), ''), mode: settings().mode };
+  if (A === 'setSettings') { setSettings(d.settings); CacheService.getScriptCache().remove('st'); return { ok: true }; }
+  if (A === 'arbitre') return { ok: true, items: arbitre(d.q) };
+  if (A === 'draftInfo') { const st = settings(); return { ok: true, link: mail(st, d.to, bureauMails(st), d.subject, d.body), mode: st.mode }; }
+  if (A === 'ia') return { ok: true, result: ia(d) };
+  throw new Error('Action inconnue : ' + A);
 }
 
 // À lancer une fois à la main (et après toute mise à jour des textes) : découpe les Docs en articles dans l'onglet « Références ».
