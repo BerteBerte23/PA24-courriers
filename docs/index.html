@@ -41,9 +41,9 @@ button.sec{background:transparent;color:var(--ac);border:1px solid var(--ac)}
 a{color:var(--ac)}
 </style></head><body><main>
 <div id="toast" class="toast" style="display:none"></div>
-<section id="vLogin" class="hid card"><h2>Code d’accès</h2><input id="codeIn" type="password" autocomplete="current-password"><button onclick="login()">Entrer</button></section>
+<section id="vLogin" class="hid card"><h2>Connexion</h2><label>Votre adresse e-mail</label><input id="codeIn" type="email" autocomplete="email" placeholder="prenom.nom@exemple.fr"><button onclick="login()">Entrer</button></section>
 <section id="vList">
-<div class="hd"><h1>Dossiers du Pôle Arbitrage</h1><button class="q" onclick="openSet()" title="Paramètres">⚙</button></div>
+<div class="hd"><h1>Dossiers du Pôle Arbitrage</h1><span><button class="q" onclick="openSet()" title="Paramètres">⚙</button> <button class="q" onclick="logout()" title="Se déconnecter">⎋</button></span></div>
 <div class="card"><div class="hd"><b>Mode d’emploi</b><button class="q" onclick="this.parentNode.nextElementSibling.classList.toggle('hid')">?</button></div>
 <div class="help hid"><ol><li>« Nouveau dossier » pour chaque arbitre à suivre.</li><li>Touchez un dossier pour continuer sa démarche.</li><li>Les boutons en haut filtrent : « En cours » cache les dossiers terminés, « Tous » les montre.</li><li>Un badge rouge veut dire : le délai de réponse est dépassé.</li></ol></div></div>
 <button onclick="newD()">+ Nouveau dossier</button>
@@ -52,6 +52,7 @@ a{color:var(--ac)}
 <section id="vForm" class="hid"></section>
 <section id="vDet" class="hid"></section>
 <section id="vSet" class="hid"></section>
+<section id="vMem" class="hid"></section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -103,15 +104,20 @@ const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>
 const lab=d=>d.step===1?(d.dateInfo?'En attente de la réponse':'À informer'):STEPS[d.step];
 const opts=(a,v)=>a.map(([k,l])=>`<option value="${k}"${k===v?' selected':''}>${l}</option>`).join('');
 const hd=(t,h)=>`<div class="hd"><h2>${t}</h2><button class="q" onclick="this.parentNode.nextElementSibling.classList.toggle('hid')">?</button></div><div class="help hid">${h}</div>`;
-const show=v=>['vLogin','vList','vForm','vDet','vSet'].forEach(x=>$(x).classList.toggle('hid',x!==v));
+let POLL=null;
+const show=v=>{clearInterval(POLL);['vLogin','vList','vForm','vDet','vSet','vMem'].forEach(x=>$(x).classList.toggle('hid',x!==v))};
 const decLabel=d=>{const l=(DECS.find(x=>x[0]===d.dec)||[])[1]||'';return d.dec==='sanction'?l+' : '+[+d.fe?we(+d.fe)+' ferme':'',+d.su?we(+d.su)+' avec sursis':''].filter(Boolean).join(' + '):l};
 function msg(t,bad){const m=$('toast');m.textContent=t;m.className='toast'+(bad?' bad':'');m.style.display='block';clearTimeout(msg.t);msg.t=setTimeout(()=>m.style.display='none',4500)}
-const code=()=>{try{return localStorage.getItem('pa24_code')||''}catch(x){return ''}};
-async function api(action,p){const r=await fetch(CFG.url,{method:'POST',body:JSON.stringify(Object.assign({action,code:code()},p||{}))});const j=await r.json();if(!j.ok)throw new Error(j.error);return j}
+const code=()=>{try{return localStorage.getItem('pa24_id')||localStorage.getItem('pa24_code')||''}catch(x){return ''}};
+async function api(action,p){const r=await fetch(CFG.url,{method:'POST',body:JSON.stringify(Object.assign({action,[code().indexOf('@')>0?'email':'code']:code()},p||{}))});const j=await r.json();if(!j.ok)throw new Error(j.error);return j}
 function up(it){const i=D.findIndex(x=>x.id===it.id);if(i<0)D.push(it);else D[i]=it}
 async function save(d){d.maj=Date.now();up(d);await api('save',{item:d})}
-function login(){try{localStorage.setItem('pa24_code',$('codeIn').value.trim())}catch(x){}load()}
-async function load(){try{D=(await api('list')).items}catch(x){msg(x.message==='Code incorrect'?'Code incorrect':'Chargement impossible : '+x.message,1);if(x.message==='Code incorrect'){show('vLogin');return}}api('getSettings').then(r=>{ST=r.settings}).catch(()=>{});showList()}
+function login(){const v=$('codeIn').value.trim();try{localStorage.setItem('pa24_id',v);localStorage.removeItem('pa24_code')}catch(x){}load()}
+function logout(){try{localStorage.removeItem('pa24_id');localStorage.removeItem('pa24_code')}catch(x){}location.reload()}
+let ME=null;
+async function load(){try{ME=(await api('whoami')).me;D=(await api('list')).items}catch(x){const bad=/inconnue|incorrect/i.test(x.message);msg(bad?'Adresse inconnue':'Chargement impossible : '+x.message,1);if(bad){show('vLogin');return}}
+ api('getSettings').then(r=>{ST=r.settings}).catch(()=>{});
+ if(ME&&ME.role!=='admin')showMem();else showList()}
 function showList(){show('vList');
  const F=[['actifs','En cours'],['1','À informer'],['2','Vote'],['3','À rédiger'],['4','En validation'],['5','Terminés'],['all','Tous']];
  $('chips').innerHTML=F.map(([k,l])=>`<button class="chip${k===filt?' on':''}" onclick="filt='${k}';showList()">${l}</button>`).join('');
@@ -159,12 +165,12 @@ function det(){show('vDet');const d=cur,t=tab,TB=['Informer','Voter','Rédiger',
   (d.dateInfo?`<p class="sub">Mail copié le ${fr(d.dateInfo)}. Réponse attendue avant le <b>${fr(d.limite)} à 12h00</b>.</p>`:'')+
   `<button class="sec" onclick="goStep(2)">Réponse reçue → étape suivante</button>`}
  if(t===2){h+=hd('2. Le vote','<p>Les membres du bureau votent ici.</p><ol><li>Vérifiez les propositions et appuyez sur « Ouvrir le vote ».</li><li>Chaque membre ouvre ce dossier, choisit son nom et son vote.</li><li>Appuyez sur « Clôturer le vote » : le résultat s’affiche.</li><li>Choisissez ici la décision prise.</li><li>Appuyez sur « Passer à la rédaction ».</li></ol>')+
-  voteUI(d)+`<hr><label>Décision retenue</label><select id="x_dec" onchange="decUI()">${opts(DECS,d.dec)}</select><div id="x_wk" class="row${d.dec==='sanction'?'':' hid'}"><div><label>Week-ends fermes</label><input id="x_fe" type="number" min="0" value="${e(d.fe)}"></div><div><label>Week-ends avec sursis</label><input id="x_su" type="number" min="0" value="${e(d.su)}"></div></div><button onclick="toRedac()">Passer à la rédaction</button>`}
+  '<div id="voteBox">'+voteInner(d)+'</div><hr><div id="resBox">'+resultInner(d)+'</div>'+`<label>Décision retenue</label><select id="x_dec" onchange="decUI()">${opts(DECS,d.dec)}</select><div id="x_wk" class="row${d.dec==='sanction'?'':' hid'}"><div><label>Week-ends fermes</label><input id="x_fe" type="number" min="0" value="${e(d.fe)}"></div><div><label>Week-ends avec sursis</label><input id="x_su" type="number" min="0" value="${e(d.su)}"></div></div><button onclick="toRedac()">Passer à la rédaction</button>`}
  if(t===3){if(!d.body)d.body=build(d);h+=hd('3. Rédiger le courrier','<ol><li>Le texte est déjà préparé avec les faits reprochés.</li><li>Relisez-le et corrigez-le directement dans la zone.</li><li>Appuyez sur « Envoyer au bureau pour validation » : le PDF part par mail aux membres du pôle.</li></ol>')+
   `<textarea id="body" style="min-height:320px">${e(d.body)}</textarea><button class="sec" onclick="runIA()">Vérifier avec l’IA (fautes + conformité)</button><div id="iaOut"></div><button onclick="sendValid()">Envoyer au bureau pour validation</button><button class="sec" onclick="if(confirm('Remplacer le texte par une nouvelle version ?')){cur.body=build(cur);det()}">Régénérer le texte</button>`}
  if(t===4){h+=hd('4. Valider et envoyer','<ol><li>Attendez que les membres du pôle valident le courrier.</li><li>Si tout est bon, appuyez sur « Validé par tous ».</li><li>Le PDF part à la secrétaire du District, qui l’envoie à l’arbitre et à son club.</li><li>S’il faut corriger : « Modifier le courrier ».</li></ol>')+
   (d.ref?`<p>Courrier <b>${e(d.ref)}</b> prêt pour le bureau. ${lnk(d.draftBureau,'Ouvrir le brouillon')} ${/^https:\/\//.test(d.pdf||'')?`<a href="${e(d.pdf)}" target="_blank" rel="noopener">Voir le PDF</a>`:''}</p>`+(d.step===5?`<p><b>✔ Dossier terminé.</b> ${lnk(d.draftSec,'Ouvrir le brouillon pour la secrétaire')}</p>`:`<button onclick="sendSec()">Validé par tous → préparer l’envoi à la secrétaire</button><button class="sec" onclick="tab=3;det()">Modifier le courrier</button>`):'<p class="sub">Le courrier n’a pas encore été envoyé au bureau (étape 3).</p>')}
- $('vDet').innerHTML=h+'</div>'}
+ $('vDet').innerHTML=h+'</div>';if(t===2&&cur.vote&&cur.vote.open)poll(refreshVote,5000)}
 const lnk=(u,t)=>/^https:\/\//.test(u||'')?`<p><a href="${e(u)}" target="_blank" rel="noopener">${t}</a></p>`:'';
 async function draftInfo(){const d=cur;if(!d.email){msg('Ajoutez d’abord l’e-mail de l’arbitre (Modifier).',1);return}mark();
  const t=infoMail(d,d.limite).split('\n');msg('Création du brouillon…');
@@ -176,25 +182,55 @@ async function searchArb(){const q=$('q_arb').value.trim();if(!q)return;$('r_arb
 function pickArb(i){const a=ARB[i];$('f_nom').value=a.nom||'';if(a.email)$('f_email').value=a.email;if(a.club)$('f_copie').value=a.club;if(a.fonc)$('f_fonc').value=a.fonc;
  if(a.civ&&[...$('f_civ').options].some(o=>o.value===a.civ))$('f_civ').value=a.civ;$('r_arb').innerHTML='';msg('Arbitre sélectionné. Vérifiez les champs.')}
 async function openSet(){show('vSet');$('vSet').innerHTML='<p class="sub">Chargement…</p>';try{ST=(await api('getSettings')).settings;setUI()}catch(x){msg(x.message,1);showList()}}
-function setUI(){$('vSet').innerHTML=`<button class="sec" onclick="showList()" style="margin:0 0 10px">← Retour</button><div class="card">${hd('Paramètres','<ol><li>« Membres du bureau » reçoivent les courriers à valider et sont en copie des mails.</li><li>Pour ajouter quelqu’un : « + Ajouter un membre », puis son nom et son e-mail.</li><li>« Brouillon Gmail » prépare le mail sans l’envoyer : il suffit de cliquer sur Envoyer.</li><li>Appuyez sur Enregistrer.</li></ol>')}
-<label>Membres du bureau</label>${ST.bureau.map((m,i)=>`<div class="row" style="grid-template-columns:1fr 1.4fr 44px;margin-bottom:6px"><input value="${e(m.nom)}" oninput="ST.bureau[${i}].nom=this.value" placeholder="Nom"><input value="${e(m.email)}" oninput="ST.bureau[${i}].email=this.value" placeholder="e-mail"><button class="sec" style="margin:0;padding:0" onclick="ST.bureau.splice(${i},1);setUI()">✕</button></div>`).join('')}
+function setUI(){$('vSet').innerHTML=`<button class="sec" onclick="showList()" style="margin:0 0 10px">← Retour</button><div class="card">${hd('Paramètres','<ol><li>« Membres du bureau » reçoivent les courriers à valider et sont en copie des mails.</li><li>Pour ajouter quelqu’un : « + Ajouter un membre », puis son nom et son e-mail.</li><li>« Brouillon Gmail » prépare le mail sans l’envoyer : il suffit de cliquer sur Envoyer.</li><li>Case « admin » cochée : voit tous les dossiers. Les autres membres ne voient que les votes.</li><li>Appuyez sur Enregistrer.</li></ol>')}
+<label>Membres du bureau (nom · e-mail · admin)</label>${ST.bureau.map((m,i)=>`<div class="row" style="grid-template-columns:1fr 1.3fr 36px 40px;margin-bottom:6px"><input value="${e(m.nom)}" oninput="ST.bureau[${i}].nom=this.value" placeholder="Nom"><input value="${e(m.email)}" oninput="ST.bureau[${i}].email=this.value" placeholder="e-mail"><label class="chk" style="margin:0;justify-content:center" title="Admin"><input type="checkbox" ${m.admin?'checked':''} onchange="ST.bureau[${i}].admin=this.checked"></label><button class="sec" style="margin:0;padding:0" onclick="ST.bureau.splice(${i},1);setUI()">✕</button></div>`).join('')}
 <button class="sec" onclick="ST.bureau.push({nom:'',email:''});setUI()">+ Ajouter un membre</button>
 <label>Secrétaire administrative du District (e-mail)</label><input value="${e(ST.secretaire)}" oninput="ST.secretaire=this.value">
 <label>Mode d’envoi</label><select onchange="ST.mode=this.value"><option value="brouillon"${ST.mode!=='envoi'?' selected':''}>Brouillon Gmail (je clique sur Envoyer)</option><option value="envoi"${ST.mode==='envoi'?' selected':''}>Envoi direct</option></select>
 <button onclick="saveSet()">Enregistrer</button></div>`}
 async function saveSet(){try{await api('setSettings',{settings:ST});msg('Paramètres enregistrés.')}catch(x){msg(x.message,1)}}
-const DEFOPT='Rappel aux devoirs\n1 week-end ferme\n2 week-ends fermes\n1 week-end ferme + 1 week-end avec sursis\nAucune suite';
+const PRESETS=[{l:'Rappel aux devoirs',dec:'rappel',fe:0,su:0},{l:'1 week-end ferme',dec:'sanction',fe:1,su:0},{l:'2 week-ends fermes',dec:'sanction',fe:2,su:0},{l:'1 week-end ferme + 1 avec sursis',dec:'sanction',fe:1,su:1},{l:'2 week-ends fermes + 2 avec sursis',dec:'sanction',fe:2,su:2},{l:'Action pédagogique',dec:'peda',fe:0,su:0},{l:'Aucune suite',dec:'libre',fe:0,su:0}];
 const DEP='__DEPORT';
-const tally=v=>{const c={};Object.values(v.ballots).forEach(x=>{if(x!==DEP)c[x]=(c[x]||0)+1});return c};
-function voteUI(d){const v=d.vote,B=((ST&&ST.bureau)||[]).map(m=>m.nom).filter(Boolean);
- if(!v)return `<label>Propositions soumises au vote (une par ligne)</label><textarea id="v_opts" style="min-height:120px">${DEFOPT}</textarea><button onclick="voteOpen()">Ouvrir le vote</button>`;
- let h=`<p><b>${v.open?'Vote en cours':'Vote clos'}</b> · ${Object.keys(v.ballots).length}/${B.length||'?'} ont voté</p>`;
- if(v.open)return h+`<label>Je suis</label><select id="v_who">${B.map(x=>`<option>${e(x)}</option>`).join('')}</select><label>Mon vote</label><select id="v_ch">${v.options.map(o=>`<option>${e(o)}</option>`).join('')}<option value="${DEP}">Je me déporte (mon club est concerné)</option></select><button onclick="voteCast()">Voter</button><p class="sub">${B.map(x=>(v.ballots[x]?'✅ ':'⬜ ')+e(x)).join('<br>')}</p><button class="sec" onclick="voteClose()">Clôturer le vote</button>`;
- const c=tally(v),mx=Math.max(0,...Object.values(c)),ex=Object.keys(c).filter(k=>c[k]===mx&&mx>0).length>1;return h+v.options.map(o=>`<div>${e(o)} : <b>${c[o]||0}</b></div>`).join('')+(ex?'<p><b>Égalité</b> : la voix du président de séance est prépondérante (art. 3.9 du RI).</p>':'')+'<p class="sub">'+Object.keys(v.ballots).map(k=>e(k)+' → '+(v.ballots[k]===DEP?'se déporte':e(v.ballots[k]))).join('<br>')+'</p>'}
-async function voteAct(a,p){try{const r=await api(a,Object.assign({id:cur.id},p||{}));cur=r.item;up(cur);det()}catch(x){msg(x.message,1)}}
-const voteOpen=()=>voteAct('voteOpen',{options:$('v_opts').value.split('\n').map(s=>s.trim()).filter(Boolean)});
-const voteCast=()=>voteAct('voteCast',{who:$('v_who').value,choice:$('v_ch').value});
+const ol=o=>typeof o==='string'?o:o.l;
+let VSEL='';
+const tally=v=>{const c={};Object.values(v.ballots).forEach(x=>{if(x!==DEP&&x!=='✓')c[x]=(c[x]||0)+1});return c};
+const voters=()=>((ST&&ST.bureau)||[]).map(m=>m.nom).filter(Boolean);
+const poll=(fn,ms)=>{clearInterval(POLL);POLL=setInterval(fn,ms)};
+const isAdm=()=>!ME||ME.role==='admin';
+function voteInner(d){const v=d.vote,B=voters(),me=(ME&&ME.nom)||'';
+ if(!v){if(!isAdm())return '<p class="sub">Aucun vote ouvert.</p>';
+  return `<p><b>Propositions soumises au vote</b></p>${PRESETS.map((o,i)=>`<label class="chk" style="margin:4px 0"><input type="checkbox" class="pr" value="${i}"${(i<4||i===6)?' checked':''}> ${e(o.l)}</label>`).join('')}<label>Autre proposition (facultatif)</label><input id="v_other"><label class="chk"><input type="checkbox" id="v_secret"> Masquer les votes des autres jusqu’à la clôture</label><button onclick="voteOpen()">Ouvrir le vote</button>`}
+ const bal=v.ballots,names=B.concat(Object.keys(bal).filter(k=>B.indexOf(k)<0)),mine=bal[me];
+ let h=`<p><b>${v.open?'Vote en cours':'Vote clos'}</b> · ${Object.keys(bal).length}/${B.length||'?'} ont voté${v.secret&&v.open?' · bulletins masqués':''}</p>`;
+ const sym=k=>{const x=bal[k];return !x?'⬜ n’a pas voté':x==='✓'?'✅ a voté':x===DEP?'✅ se déporte':'✅ '+e(x)};
+ if(v.open){const cur_=VSEL||(mine&&mine!=='✓'?mine:'');
+  h+=(me?`<p>Vous votez en tant que <b>${e(me)}</b>.</p>`:`<label>Je suis</label><select id="v_who">${B.map(x=>`<option>${e(x)}</option>`).join('')}</select>`)+
+  v.options.map(o=>`<label class="chk" style="margin:8px 0"><input type="radio" name="v_ch" value="${e(ol(o))}"${cur_===ol(o)?' checked':''} onchange="VSEL=this.value"> ${e(ol(o))}</label>`).join('')+
+  `<label class="chk" style="margin:8px 0"><input type="radio" name="v_ch" value="${DEP}"${cur_===DEP?' checked':''} onchange="VSEL=this.value"> Je me déporte (mon club est concerné)</label>`+
+  `<button onclick="voteCast()">${mine?'Modifier mon vote':'Voter'}</button><p class="sub">${names.map(k=>e(k)+' : '+sym(k)).join('<br>')}</p>`+(isAdm()?'<button class="sec" onclick="voteClose()">Clôturer le vote</button>':'');
+  return h}
+ const c=tally(v);
+ return h+v.options.map(o=>`<div>${e(ol(o))} : <b>${c[ol(o)]||0}</b></div>`).join('')+'<p class="sub">'+names.map(k=>e(k)+' : '+sym(k)).join('<br>')+'</p>'}
+function resultInner(d){const v=d.vote;if(!v||v.open)return '';const c=tally(v),mx=Math.max(0,...Object.values(c));if(!mx)return '<p class="sub">Aucun vote exprimé.</p>';
+ const w=v.options.map((o,i)=>[o,i]).filter(([o])=>c[ol(o)]===mx);
+ return (w.length>1?'<p><b>Égalité</b> : la voix du président de séance est prépondérante (art. 3.9 du RI). Retenir :</p>':`<p>Résultat : <b>${e(ol(w[0][0]))}</b> (${mx} voix)</p>`)+w.map(([o,i])=>`<button class="sec" onclick="applyOpt(${i})">${w.length>1?'Retenir : '+e(ol(o)):'Appliquer ce résultat à la décision ci-dessous'}</button>`).join('')}
+function applyOpt(i){const o=cur.vote.options[i];if(typeof o==='string'){msg('Choisissez la décision dans le formulaire ci-dessous.');return}
+ $('x_dec').value=o.dec;$('x_fe').value=o.fe;$('x_su').value=o.su;decUI();msg('Décision pré-remplie : '+o.l+'. Vérifiez puis passez à la rédaction.')}
+async function voteAct(a,p){try{const r=await api(a,Object.assign({id:cur.id},p||{}));cur=r.item;up(cur);VSEL='';if(isAdm())det();else memDet()}catch(x){msg(x.message,1)}}
+const voteOpen=()=>{const o=[...document.querySelectorAll('.pr:checked')].map(c=>PRESETS[+c.value]),t=$('v_other').value.trim();if(t)o.push({l:t,dec:'libre',fe:0,su:0});if(o.length<2){msg('Choisissez au moins 2 propositions.',1);return}voteAct('voteOpen',{options:o,secret:$('v_secret').checked})};
+const voteCast=()=>{const ch=document.querySelector('input[name=v_ch]:checked');if(!ch){msg('Choisissez une proposition.',1);return}voteAct('voteCast',{choice:ch.value,who:($('v_who')||{}).value})};
 const voteClose=()=>{if(confirm('Clôturer le vote ? Les résultats seront affichés.'))voteAct('voteClose')};
+async function refreshVote(){try{const r=await api('get',{id:cur.id});cur=r.item;up(cur);const vb=$('voteBox');if(!vb)return;vb.innerHTML=voteInner(cur);const rb=$('resBox');if(rb)rb.innerHTML=resultInner(cur);if(!(cur.vote&&cur.vote.open))clearInterval(POLL)}catch(x){}}
+async function refreshMem(){try{D=(await api('list')).items;memList()}catch(x){}}
+function showMem(){show('vMem');memList();poll(refreshMem,8000)}
+function memList(){const L=D.filter(d=>d.vote).sort((a,b)=>(b.vote.open?1:0)-(a.vote.open?1:0)||(b.maj||0)-(a.maj||0));
+ $('vMem').innerHTML=`<div class="hd"><h1>Mes votes</h1><button class="q" title="Se déconnecter" onclick="logout()">⎋</button></div><p class="sub">Connecté : ${e(ME.nom)}</p>`+
+ (L.length?L.map(d=>{const dv=d.vote.ballots[ME.nom];return `<div class="card dos" onclick="memOpen('${d.id}')"><b>${e(d.nom)}</b>${e(T[d.type].obj)}<br><span class="bdg${d.vote.open&&!dv?' late':''}">${d.vote.open?(dv?'Vote en cours · vous avez voté':'À voter'):'Vote clos'}</span></div>`}).join(''):'<p class="sub">Aucun vote pour le moment.</p>')+
+ `<div class="card"><div class="hd"><b>Mode d’emploi</b><button class="q" onclick="this.parentNode.nextElementSibling.classList.toggle('hid')">?</button></div><div class="help hid"><ol><li>Touchez un dossier « À voter ».</li><li>Choisissez une proposition puis « Voter ».</li><li>Vous pouvez changer votre vote tant qu’il est ouvert.</li><li>La page se met à jour toute seule.</li></ol></div></div>`}
+function memOpen(id){cur=D.find(x=>x.id===id);VSEL='';memDet()}
+function memDet(){show('vMem');const d=cur;
+ $('vMem').innerHTML=`<button class="sec" onclick="showMem()" style="margin:0 0 10px">← Mes votes</button><div class="card"><b>${e(d.nom)}</b> · ${e(T[d.type].obj)}${d.match?'<br>'+e(d.match):''}${d.date?' · '+e(d.date):''}<p class="sub" style="white-space:pre-wrap">${e(d.faits)}</p></div><div class="card">${hd('Voter','<ol><li>Choisissez une proposition.</li><li>Appuyez sur « Voter ».</li><li>Vous pouvez changer tant que le vote est ouvert.</li></ol>')}<div id="voteBox">${voteInner(d)}</div></div>`;
+ if(d.vote&&d.vote.open)poll(refreshVote,5000)}
 let IA=null;
 async function runIA(){cur.body=$('body').value;$('iaOut').innerHTML='<p class="sub">Analyse en cours (10 à 30 secondes)…</p>';const v=cur.vote;
  try{IA=(await api('ia',{names:[cur.nom,cur.copie],text:cur.body,ctx:{type:T[cur.type].obj,faits:cur.faits,mailInfoEnvoyeLe:cur.dateInfo||null,delaiReponseJusquau:cur.limite||null,decision:decLabel(cur),resultatVote:v?tally(v):null,nbVotants:v?Object.keys(v.ballots).length:0,nbMembresBureau:((ST&&ST.bureau)||[]).length}})).result;showIA()}catch(x){$('iaOut').innerHTML='';msg(x.message,1)}}
